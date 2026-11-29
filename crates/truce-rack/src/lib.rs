@@ -65,3 +65,8 @@ pub use truce_rack_au3 as au3;
 /// Enable with the `lv2` feature.
 #[cfg(feature = "lv2")]
 pub use truce_rack_lv2 as lv2;
+
+/// LADSPA host (dlopen-based `.so` hosting, Linux-centric).
+/// Enable with the `ladspa` feature.
+#[cfg(feature = "ladspa")]
+pub use truce_rack_ladspa as ladspa;

@@ -1290,6 +1290,7 @@ dependencies = [
  "truce-rack-au3",
  "truce-rack-clap",
  "truce-rack-core",
+ "truce-rack-ladspa",
  "truce-rack-lv2",
  "truce-rack-vst3",
 ]
@@ -1340,6 +1341,14 @@ dependencies = [
  "crossbeam-queue",
  "smallvec",
  "thiserror 2.0.18",
+]
+
+[[package]]
+name = "truce-rack-ladspa"
+version = "1.1.5"
+dependencies = [
+ "libloading",
+ "truce-rack-core",
 ]
 
 [[package]]
