@@ -887,6 +887,10 @@ impl PluginCore for Vst3Plugin {
         self.active_layout.is_some()
     }
 
+    fn latency_samples(&self) -> u32 {
+        unsafe { self.processor.getLatencySamples() }
+    }
+
     fn editor(&mut self) -> Option<&mut dyn truce_rack_core::editor::PluginEditor> {
         if !self.info.has_editor {
             return None;

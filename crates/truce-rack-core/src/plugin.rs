@@ -189,6 +189,16 @@ pub trait PluginCore: Send {
     /// [`PluginCore::deactivate`] hasn't been called since.
     fn is_active(&self) -> bool;
 
+    /// Processing latency reported by the plugin, in audio frames
+    /// (samples per channel) at the active sample rate.
+    ///
+    /// Hosts query this after [`PluginCore::activate`] for plugin
+    /// delay compensation (PDC). Defaults to `0` for formats or
+    /// plugins that do not report latency.
+    fn latency_samples(&self) -> u32 {
+        0
+    }
+
     /// Borrow the plugin's editor controller if the plugin
     /// exposes a custom GUI. Returns `None` for headless plugins
     /// or plugins whose editor extension is missing.
@@ -233,4 +243,103 @@ pub trait Plugin<S: Sample>: PluginCore {
         events: &EventList,
         context: &mut ProcessContext<'_>,
     ) -> Result<ProcessStatus>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::info::PluginCategory;
+    use std::path::PathBuf;
+
+    struct DummyPlugin {
+        info: PluginInfo,
+        layouts: [BusLayout; 1],
+        active: Option<BusLayout>,
+        latency: Option<u32>,
+    }
+
+    impl DummyPlugin {
+        fn new(latency: Option<u32>) -> Self {
+            Self {
+                info: PluginInfo {
+                    name: "Dummy".into(),
+                    vendor: "Test".into(),
+                    version: 1,
+                    category: PluginCategory::Effect,
+                    path: PathBuf::new(),
+                    unique_id: "dummy".into(),
+                    format: "test",
+                    has_editor: false,
+                    accepts_midi: false,
+                },
+                layouts: [BusLayout::stereo()],
+                active: None,
+                latency,
+            }
+        }
+    }
+
+    impl PluginCore for DummyPlugin {
+        fn info(&self) -> &PluginInfo {
+            &self.info
+        }
+        fn active_layout(&self) -> Option<&BusLayout> {
+            self.active.as_ref()
+        }
+        fn supported_layouts(&self) -> &[BusLayout] {
+            &self.layouts
+        }
+        fn parameter_count(&self) -> usize {
+            0
+        }
+        fn parameter_info(&self, index: usize) -> Result<ParameterInfo> {
+            Err(crate::Error::InvalidParameter(index))
+        }
+        fn parameter_value(&self, index: usize) -> Result<f64> {
+            Err(crate::Error::InvalidParameter(index))
+        }
+        fn parameter_value_string(&self, index: usize, _value: f64) -> Result<String> {
+            Err(crate::Error::InvalidParameter(index))
+        }
+        fn set_parameter(&mut self, index: usize, _value: f64) -> Result<()> {
+            Err(crate::Error::InvalidParameter(index))
+        }
+        fn preset_count(&self) -> usize {
+            0
+        }
+        fn preset_info(&self, index: usize) -> Result<PresetInfo> {
+            Err(crate::Error::InvalidParameter(index))
+        }
+        fn load_preset(&mut self, _preset_number: i32) -> Result<()> {
+            Ok(())
+        }
+        fn save_state(&self) -> Result<Vec<u8>> {
+            Ok(Vec::new())
+        }
+        fn load_state(&mut self, _bytes: &[u8]) -> Result<()> {
+            Ok(())
+        }
+        fn activate(&mut self, layout: BusLayout, _sr: f64, _bs: usize) -> Result<()> {
+            self.active = Some(layout);
+            Ok(())
+        }
+        fn deactivate(&mut self) {
+            self.active = None;
+        }
+        fn is_active(&self) -> bool {
+            self.active.is_some()
+        }
+        fn latency_samples(&self) -> u32 {
+            self.latency.unwrap_or(0)
+        }
+    }
+
+    #[test]
+    fn trait_object_exposes_latency_samples() {
+        let zero: Box<dyn PluginCore> = Box::new(DummyPlugin::new(None));
+        assert_eq!(zero.latency_samples(), 0);
+
+        let lookahead: Box<dyn PluginCore> = Box::new(DummyPlugin::new(Some(512)));
+        assert_eq!(lookahead.latency_samples(), 512);
+    }
 }
