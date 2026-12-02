@@ -24,8 +24,8 @@ use truce_rack_core::error::{Error, Result};
 use truce_rack_core::events::EventList;
 use truce_rack_core::info::{ParameterInfo, PluginCategory, PluginInfo, PresetInfo};
 use truce_rack_core::plugin::{Plugin, PluginCore, ProcessContext, ProcessStatus};
-use truce_rack_core::transport::TransportInfo;
 use truce_rack_core::scanner::PluginScanner;
+use truce_rack_core::transport::TransportInfo;
 use truce_rack_core::wrapper::run_audio_block_with;
 
 use clap_sys::audio_buffer::clap_audio_buffer;
@@ -39,11 +39,11 @@ use clap_sys::events::{
     clap_event_param_value, clap_event_transport, clap_input_events, clap_output_events,
     clap_transport_flags,
 };
-use clap_sys::fixedpoint::{CLAP_BEATTIME_FACTOR, CLAP_SECTIME_FACTOR};
 use clap_sys::ext::gui::{
     CLAP_EXT_GUI, CLAP_WINDOW_API_COCOA, CLAP_WINDOW_API_WIN32, CLAP_WINDOW_API_X11,
     clap_plugin_gui, clap_window, clap_window_handle,
 };
+use clap_sys::ext::latency::{CLAP_EXT_LATENCY, clap_plugin_latency};
 use clap_sys::ext::params::{
     CLAP_EXT_PARAMS, CLAP_PARAM_IS_AUTOMATABLE, CLAP_PARAM_IS_BYPASS, CLAP_PARAM_IS_ENUM,
     CLAP_PARAM_IS_HIDDEN, CLAP_PARAM_IS_READONLY, CLAP_PARAM_IS_STEPPED, clap_param_info,
@@ -51,6 +51,7 @@ use clap_sys::ext::params::{
 };
 use clap_sys::ext::state::{CLAP_EXT_STATE, clap_plugin_state};
 use clap_sys::factory::plugin_factory::{CLAP_PLUGIN_FACTORY_ID, clap_plugin_factory};
+use clap_sys::fixedpoint::{CLAP_BEATTIME_FACTOR, CLAP_SECTIME_FACTOR};
 use clap_sys::plugin::{clap_plugin, clap_plugin_descriptor};
 use clap_sys::process::{
     CLAP_PROCESS_CONTINUE, CLAP_PROCESS_CONTINUE_IF_NOT_QUIET, CLAP_PROCESS_ERROR,
@@ -459,6 +460,9 @@ pub struct ClapPlugin {
     /// Cached `clap.gui` extension. NULL when the plugin has no
     /// custom editor.
     gui_ext: *const clap_plugin_gui,
+    /// Cached `clap.latency` extension. NULL when the plugin does
+    /// not report processing latency.
+    latency_ext: *const clap_plugin_latency,
     /// Whether the editor has been `create`d but not yet
     /// `destroy`ed — `clap.gui` separates the two lifecycles.
     gui_open: bool,
@@ -526,6 +530,8 @@ impl ClapPlugin {
         let params_ext = unsafe { lookup_extension::<clap_plugin_params>(plugin, CLAP_EXT_PARAMS) };
         let state_ext = unsafe { lookup_extension::<clap_plugin_state>(plugin, CLAP_EXT_STATE) };
         let gui_ext = unsafe { lookup_extension::<clap_plugin_gui>(plugin, CLAP_EXT_GUI) };
+        let latency_ext =
+            unsafe { lookup_extension::<clap_plugin_latency>(plugin, CLAP_EXT_LATENCY) };
         let mut info = info.clone();
         if !gui_ext.is_null() && unsafe { gui_supports_current_platform(plugin, gui_ext) } {
             info.has_editor = true;
@@ -541,6 +547,7 @@ impl ClapPlugin {
             params_ext,
             state_ext,
             gui_ext,
+            latency_ext,
             gui_open: false,
             steady_time: 0,
             pending_param_changes: Vec::new(),
@@ -773,6 +780,14 @@ impl PluginCore for ClapPlugin {
 
     fn is_active(&self) -> bool {
         self.active_layout.is_some()
+    }
+
+    fn latency_samples(&self) -> u32 {
+        if self.latency_ext.is_null() {
+            return 0;
+        }
+        let get = unsafe { (*self.latency_ext).get };
+        get.map_or(0, |f| unsafe { f(self.plugin) })
     }
 
     fn editor(&mut self) -> Option<&mut dyn truce_rack_core::editor::PluginEditor> {
