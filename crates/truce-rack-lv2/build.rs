@@ -9,14 +9,32 @@
 fn main() {
     #[cfg(target_os = "macos")]
     {
-        // Honour brew --prefix lilv if set, otherwise fall back
-        // to the two standard locations.
-        let candidates = [
-            "/opt/homebrew/opt/lilv/lib", // Apple Silicon Homebrew
-            "/usr/local/opt/lilv/lib",    // Intel Homebrew
-            "/opt/local/lib",             // MacPorts
+        let mut candidates = vec![
+            "/opt/homebrew/opt/lilv/lib".to_string(), // Apple Silicon Homebrew
+            "/usr/local/opt/lilv/lib".to_string(),    // Intel Homebrew
+            "/opt/local/lib".to_string(),             // MacPorts
         ];
-        for path in candidates {
+        // User-level Homebrew (sudo-less untar install at ~/homebrew).
+        if let Some(home) = std::env::var_os("HOME") {
+            candidates.push(
+                std::path::Path::new(&home)
+                    .join("homebrew/opt/lilv/lib")
+                    .display()
+                    .to_string(),
+            );
+        }
+        // Custom prefixes: honour `brew --prefix lilv` when brew is on PATH.
+        if let Ok(output) =
+            std::process::Command::new("brew").args(["--prefix", "lilv"]).output()
+        {
+            if output.status.success() {
+                let prefix = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if !prefix.is_empty() {
+                    candidates.push(format!("{prefix}/lib"));
+                }
+            }
+        }
+        for path in &candidates {
             if std::path::Path::new(path).exists() {
                 println!("cargo:rustc-link-search=native={path}");
             }
